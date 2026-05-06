@@ -41,7 +41,7 @@ class NFLDataDownloader:
     def download_pbp_data(self, years: List[int]):
         """Download play-by-play in batches"""
         logger.info("Downloading play-by-play data...")
-        batch_size = 5
+        batch_size = 2
 
         for i in range(0, len(years), batch_size):
             batch = years[i:i + batch_size]
