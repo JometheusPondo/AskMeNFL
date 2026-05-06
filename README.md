@@ -6,7 +6,7 @@ A full-stack web application that lets you ask questions about NFL statistics in
 
 ## What It Does
 
-Stop writing SQL queries. Just ask questions like "Who are the top 5 QBs by passing yards in 2024?" and get results. The app uses AI to convert your natural language into SQL, executes it against a 2.2GB database of NFL play-by-play data, and displays the results.
+Just ask questions like "Who are the top 5 QBs by passing yards in 2024?" and get results. The app uses AI to convert your natural language into SQL, executes it against a 2.2GB database of NFL play-by-play data, and displays the results.
 
 You can save queries, view your history, and download results as CSV. It works pretty much how you'd expect it to.
 
