@@ -1,24 +1,23 @@
 #!/bin/bash
+set -euo pipefail
 
-mkdir -p /app/data
+export DATA_DIR="${DATA_DIR:-/app/data}"
+export NFL_DUCKDB_PATH="${NFL_DUCKDB_PATH:-$DATA_DIR/nfl.duckdb}"
+export LOG_DIR="${LOG_DIR:-/app/logs}"
+mkdir -p "$DATA_DIR" "$LOG_DIR"
 
-# Check if database exists
-if [ ! -f "/app/nfl_complete_database.db" ]; then
-    echo "First run - downloading NFL database"
-    cd /app/data
-    python /app/nfl-db-downloader.py /app/data/nfl_complete_database.db <<EOF
-yes
-EOF
-    echo "Database download complete!"
+# The database lives on the data volume, so restarts reuse it. Only an empty volume triggers a full build.
+if [ ! -e "$NFL_DUCKDB_PATH" ]; then
+    echo "No NFL database at $NFL_DUCKDB_PATH; building it (a few minutes)"
+    python -m nfldata refresh --full
 else
-    echo "Database found, skipping download"
+    echo "NFL database found at $NFL_DUCKDB_PATH"
 fi
 
-# Create users database if needed
-if [ ! -f "/app/data/nfl_users.db" ]; then
-    touch /app/data/nfl_users.db
-fi
+# Catch up on anything published while the container was down, without delaying startup.
+python -m nfldata refresh >> "$LOG_DIR/nfldata-refresh.log" 2>&1 &
 
-# Start server
-cd /app
-uvicorn main:app --host 0.0.0.0 --port 8000
+# Then refresh every NFL_REFRESH_INTERVAL_HOURS. Refreshes publish a new file; the API picks it up on its next query.
+python -m nfldata loop >> "$LOG_DIR/nfldata-refresh.log" 2>&1 &
+
+exec uvicorn main:app --host 0.0.0.0 --port 8000

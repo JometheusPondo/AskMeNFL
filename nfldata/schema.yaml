@@ -1,0 +1,526 @@
+# Schema description for the question engine. Source of truth for what each queryable view means.
+# `python -m nfldata catalog --live` expands column_groups and fills `type` from the database.
+# Every column of every view must be described here; tests/nfldata/test_catalog.py enforces it.
+
+version: 1
+
+conventions:
+  - The loaded seasons are listed under `coverage`. The current season is coverage.current_season; "this season" means that season and "last season" means the one before it. Say so when a question asks about a season that is not loaded.
+  - season is the year the season started. The 2025 season's playoffs were played in January and February 2026 but are still season = 2025.
+  - season_type is 'REG' or 'POST'. Default to season_type = 'REG' unless the question mentions playoffs, postseason, or a specific playoff game.
+  - Weeks 1-18 are the regular season. Postseason weeks are 19 (wild card), 20 (divisional), 21 (conference championships) and 22 (Super Bowl).
+  - Players are identified by player_id (the NFL gsis_id, e.g. '00-0034857'). Resolve names with the player_aliases table or nfldata.players.resolve_player, then filter by player_id. Never filter play-by-play by abbreviated names like 'J.Allen', which several players share.
+  - Teams are identified by their current franchise abbreviation in every view and every season, e.g. the Raiders are 'LV' even in 2005 (not OAK), the Chargers 'LAC' (not SD), the Rams 'LA' (not STL), Washington 'WAS'. Full names and nicknames are in `teams`.
+  - Prefer the aggregated views (player_season, player_game, team_season, team_game) for box-score totals; they match official stats. Use `plays` only for situational questions (down, distance, quarter, score, field position, pass depth, etc.).
+  - Rate stats (passing_cpoe, pacr, racr, target_share, air_yards_share, wopr, fg_pct, pat_pct) must not be summed. Recompute from components or average with care.
+  - In player_season, `team` is the last team the player played for that season; a traded player has one row for the whole season.
+  - Columns ending in _epa are expected points added; higher is better for the offense.
+
+joins:
+  - plays.game_id = games.game_id
+  - player_game.game_id = games.game_id
+  - team_game.game_id = games.game_id
+  - player_game.player_id = players.player_id
+  - player_season.player_id = players.player_id
+  - player_aliases.player_id = players.player_id
+  - rosters.player_id = players.player_id
+  - plays.passer_player_id / rusher_player_id / receiver_player_id (and other *_player_id columns) = players.player_id
+  - "*.team, posteam, defteam, home_team, away_team = teams.team_abbr"
+
+column_groups:
+  stats:
+    completions: Completed passes.
+    attempts: Pass attempts (excludes sacks and scrambles).
+    passing_yards: Passing yards.
+    passing_tds: Passing touchdowns.
+    passing_interceptions: Interceptions thrown.
+    sacks_suffered: Times sacked.
+    sack_yards_lost: Yards lost on sacks.
+    sack_fumbles: Fumbles on sacks.
+    sack_fumbles_lost: Fumbles on sacks lost to the defense.
+    passing_air_yards: Air yards on all pass attempts (distance past the line of scrimmage at the catch point or target).
+    passing_yards_after_catch: Yards after the catch on completions.
+    passing_first_downs: First downs gained by passing.
+    passing_epa: Total expected points added on dropbacks (passes, sacks).
+    passing_cpoe: Completion percentage over expected, in percentage points. A rate; do not sum.
+    passing_2pt_conversions: Successful two-point conversion passes.
+    pacr: Passing air conversion ratio, passing_yards / passing_air_yards. A rate.
+    passing_10: Completions gaining 10 or more yards.
+    passing_16: Completions gaining 16 or more yards.
+    passing_20: Completions gaining 20 or more yards.
+    passing_40: Completions gaining 40 or more yards.
+    carries: Rushing attempts (includes QB scrambles and kneels).
+    rushing_yards: Rushing yards.
+    rushing_tds: Rushing touchdowns.
+    rushing_fumbles: Fumbles on rushing plays.
+    rushing_fumbles_lost: Fumbles on rushing plays lost to the defense.
+    rushing_first_downs: First downs gained by rushing.
+    rushing_epa: Total expected points added on rushes.
+    rushing_2pt_conversions: Successful two-point conversion rushes.
+    rushing_10: Rushes gaining 10 or more yards.
+    rushing_12: Rushes gaining 12 or more yards.
+    rushing_20: Rushes gaining 20 or more yards.
+    rushing_40: Rushes gaining 40 or more yards.
+    receptions: Catches.
+    targets: Times targeted by a pass.
+    receiving_yards: Receiving yards.
+    receiving_tds: Receiving touchdowns.
+    receiving_fumbles: Fumbles after a catch.
+    receiving_fumbles_lost: Fumbles after a catch lost to the defense.
+    receiving_air_yards: Air yards on targets.
+    receiving_yards_after_catch: Yards after the catch.
+    receiving_first_downs: First downs gained by receiving.
+    receiving_epa: Total expected points added on targets.
+    receiving_2pt_conversions: Successful two-point conversion catches.
+    receiving_10: Receptions gaining 10 or more yards.
+    receiving_16: Receptions gaining 16 or more yards.
+    receiving_20: Receptions gaining 20 or more yards.
+    receiving_40: Receptions gaining 40 or more yards.
+    racr: Receiver air conversion ratio, receiving_yards / receiving_air_yards. A rate.
+    target_share: Share of the team's targets. A rate between 0 and 1.
+    air_yards_share: Share of the team's air yards. A rate between 0 and 1.
+    wopr: Weighted opportunity rating, 1.5 * target_share + 0.7 * air_yards_share. A rate.
+    special_teams_tds: Touchdowns on kick or punt returns and other special teams plays.
+    def_tackles_solo: Solo tackles.
+    def_tackles_with_assist: Tackles made together with a teammate.
+    def_tackle_assists: Assisted tackles.
+    def_tackles_for_loss: Tackles for loss.
+    def_tackles_for_loss_yards: Yards lost on tackles for loss.
+    def_fumbles_forced: Fumbles forced.
+    def_sacks: Sacks made (half sacks count 0.5).
+    def_sack_yards: Yards lost by the offense on sacks made.
+    def_qb_hits: Quarterback hits.
+    def_interceptions: Interceptions made.
+    def_interception_yards: Interception return yards.
+    def_pass_defended: Passes defended.
+    def_tds: Defensive touchdowns.
+    def_fumbles: Fumbles by the player while on defense (for example after an interception).
+    def_safeties: Safeties.
+    def_punt_blocks: Punts blocked.
+    def_pat_blocks: Extra points blocked.
+    def_fg_blocks: Field goals blocked.
+    def_2pt_atts: Defensive two-point return attempts.
+    def_2pt_made: Successful defensive two-point returns.
+    misc_yards: Yards on other plays such as laterals and blocked kick returns.
+    fumble_recovery_own: Recoveries of the player's own team's fumbles.
+    fumble_recovery_yards_own: Return yards after recovering own team's fumbles.
+    fumble_recovery_opp: Recoveries of opponent fumbles.
+    fumble_recovery_yards_opp: Return yards after recovering opponent fumbles.
+    fumble_recovery_tds: Touchdowns after fumble recoveries.
+    penalties: Accepted penalties committed.
+    penalty_yards: Yards from accepted penalties committed.
+    timeouts: Timeouts used.
+    fumbles_forced_by_opp: Fumbles caused by an opponent.
+    fumbles_not_forced: Fumbles not caused by an opponent.
+    fumbles_out_of_bounds: Fumbles that went out of bounds.
+    fumbles_total: All fumbles.
+    fumbles_lost_total: All fumbles lost to the opponent.
+    punt_returns: Punt returns.
+    punt_return_yards: Punt return yards.
+    kickoff_returns: Kickoff returns.
+    kickoff_return_yards: Kickoff return yards.
+    fg_made: Field goals made.
+    fg_att: Field goals attempted.
+    fg_missed: Field goals missed (not blocked).
+    fg_blocked: Field goals blocked.
+    fg_long: Longest field goal made, in yards.
+    fg_pct: fg_made / fg_att. A rate between 0 and 1.
+    fg_made_0_19: Field goals made from 0-19 yards.
+    fg_made_20_29: Field goals made from 20-29 yards.
+    fg_made_30_39: Field goals made from 30-39 yards.
+    fg_made_40_49: Field goals made from 40-49 yards.
+    fg_made_50_59: Field goals made from 50-59 yards.
+    fg_made_60_: Field goals made from 60 or more yards.
+    fg_missed_0_19: Field goals missed from 0-19 yards.
+    fg_missed_20_29: Field goals missed from 20-29 yards.
+    fg_missed_30_39: Field goals missed from 30-39 yards.
+    fg_missed_40_49: Field goals missed from 40-49 yards.
+    fg_missed_50_59: Field goals missed from 50-59 yards.
+    fg_missed_60_: Field goals missed from 60 or more yards.
+    fg_made_list: Distances of made field goals as text separated by semicolons, e.g. '25;43;32'.
+    fg_missed_list: Distances of missed field goals as text separated by semicolons.
+    fg_blocked_list: Distances of blocked field goals as text separated by semicolons.
+    fg_made_distance: Sum of the distances of made field goals, in yards.
+    fg_missed_distance: Sum of the distances of missed field goals, in yards.
+    fg_blocked_distance: Sum of the distances of blocked field goals, in yards.
+    pat_made: Extra points made.
+    pat_att: Extra points attempted.
+    pat_missed: Extra points missed.
+    pat_blocked: Extra points blocked.
+    pat_pct: pat_made / pat_att. A rate between 0 and 1.
+    gwfg_made: Game-winning field goals made.
+    gwfg_att: Game-winning field goal attempts.
+    gwfg_missed: Game-winning field goals missed.
+    gwfg_blocked: Game-winning field goals blocked.
+    gwfg_distance: Distance of the game-winning field goal attempt, in yards.
+    gwfg_distance_list: Distances of game-winning field goal attempts as text separated by semicolons.
+    pt_att: Punts.
+    pt_blocked: Punts blocked.
+    pt_long: Longest punt, in yards.
+    pt_yards: Gross punt yards.
+    pt_inside_20: Punts downed or returned inside the opponent 20.
+    pt_out_of_bounds: Punts out of bounds.
+    pt_downed: Punts downed.
+    pt_touchback: Punts for touchbacks.
+    pt_fair_caught: Punts fair caught.
+    pt_returned: Punts returned.
+    pt_return_yards: Yards gained by the opponent on returns of these punts.
+    pt_return_tds: Touchdowns allowed on returns of these punts.
+    pt_net_yards: Net punt yards (gross minus return yards and touchback adjustment).
+
+  player_identity:
+    player_id: NFL gsis_id. Join key to players.player_id.
+    player_name: Abbreviated name as used in play-by-play, e.g. 'J.Allen'. Not unique; never filter on it.
+    player_display_name: Full display name, e.g. 'Josh Allen'. Not unique; prefer player_id.
+    position: Position abbreviation, e.g. QB, RB, WR, TE, K, P, DE, LB, CB, S.
+    position_group: Broader position group, e.g. QB, RB, WR, TE, OL, DL, LB, DB, SPEC.
+
+views:
+  players:
+    description: One row per player in the NFL player directory, including retired players. Use to look up a player's position, team, draft and physical details.
+    grain: player_id
+    primary_key: [player_id]
+    columns:
+      player_id: NFL gsis_id, the identifier used everywhere else.
+      display_name: Full name as commonly written, e.g. 'Patrick Mahomes'.
+      first_name: Legal first name.
+      last_name: Last name.
+      football_name: First name the player goes by, e.g. 'Kenny' for Kenneth.
+      short_name: Abbreviated name as in play-by-play, e.g. 'P.Mahomes'.
+      suffix: Generational suffix such as Jr. or III.
+      position: Position abbreviation.
+      position_group: Broader position group.
+      team: Team of the player's most recent game in the loaded seasons, falling back to the directory's latest team.
+      status: Current league status code, e.g. ACT (active), RES (reserve or injured), DEV (practice squad), CUT (released), PUP, SUS (suspended), RET (retired).
+      jersey_number: Most recent jersey number.
+      birth_date: Date of birth.
+      height: Height in inches.
+      weight: Weight in pounds.
+      college_name: College attended.
+      rookie_season: First NFL season.
+      last_season: Most recent NFL season the player appeared on a roster.
+      years_of_experience: Accrued NFL seasons.
+      draft_year: Year drafted; null if undrafted.
+      draft_round: Draft round; null if undrafted.
+      draft_pick: Overall draft pick number; null if undrafted.
+      draft_team: Team that drafted the player.
+      headshot_url: URL of the player's headshot photo.
+      games_played: Games with recorded stats in the loaded seasons (1999 onward), effectively career games for modern players. 0 means none.
+      last_season_played: Latest loaded season the player recorded a stat in.
+
+  player_aliases:
+    description: Every known spelling of each player's name, normalized for lookup. Normalize the search text the same way (lowercase; accents, apostrophes and periods removed; other punctuation becomes a space; suffixes Jr/Sr/II/III/IV/V removed) and match alias_norm exactly. Several players can share an alias; rank by players.games_played.
+    grain: one row per player_id and alias_norm
+    primary_key: [player_id, alias_norm]
+    columns:
+      player_id: NFL gsis_id.
+      alias_norm: Normalized alias, e.g. 'amon ra st brown', 'j allen', 'mahomes', 'cmc'.
+      alias: The alias as originally spelled.
+      alias_type: "'full' (current display name), 'alt' (another full name: legal first name or a former name), 'abbrev' (play-by-play style like J.Allen), 'last' (last name only, often ambiguous) or 'manual' (nickname such as CMC)."
+
+  teams:
+    description: One row per team abbreviation, including some historical abbreviations.
+    grain: team_abbr
+    primary_key: [team_abbr]
+    columns:
+      team_abbr: Team abbreviation used in every other view, e.g. 'KC'.
+      team_name: Full name, e.g. 'Kansas City Chiefs'.
+      team_nick: Nickname, e.g. 'Chiefs'.
+      team_conf: Conference, 'AFC' or 'NFC'.
+      team_division: Division, e.g. 'AFC West'.
+      team_color: Primary color as hex.
+      team_color2: Secondary color as hex.
+      team_logo_espn: Logo image URL.
+      team_wordmark: Wordmark image URL.
+
+  games:
+    description: One row per game, scheduled or played. Includes final score, betting lines, venue and weather, and starting quarterbacks.
+    grain: game_id
+    primary_key: [game_id]
+    notes: Games not yet played have null scores and is_played = false.
+    columns:
+      game_id: Game identifier, format '{season}_{week:02}_{away}_{home}', e.g. '2026_01_DAL_NYG'.
+      season: Season year.
+      game_type: REG, WC (wild card), DIV (divisional), CON (conference championship) or SB (Super Bowl).
+      season_type: REG or POST, derived from game_type.
+      week: Week number; postseason weeks are 19-22.
+      gameday: Game date (YYYY-MM-DD, text).
+      weekday: Day of week, e.g. 'Sunday'.
+      gametime: Kickoff time in US Eastern time (HH:MM, text).
+      away_team: Away team abbreviation.
+      away_score: Away team final score.
+      home_team: Home team abbreviation.
+      home_score: Home team final score.
+      location: "'Home' or 'Neutral' (neutral site such as international games and the Super Bowl)."
+      result: home_score minus away_score. Positive means the home team won.
+      total: home_score plus away_score.
+      overtime: 1 if the game went to overtime.
+      away_rest: Days of rest for the away team.
+      home_rest: Days of rest for the home team.
+      div_game: 1 if a divisional game.
+      spread_line: Closing point spread from the home team's view; positive means the home team was favored by that many points.
+      total_line: Closing over/under total points line.
+      away_moneyline: Away team closing moneyline.
+      home_moneyline: Home team closing moneyline.
+      roof: dome, outdoors, closed or open.
+      surface: Playing surface, e.g. grass, fieldturf.
+      temp: Temperature in Fahrenheit; often null for domes.
+      wind: Wind speed in mph; often null for domes.
+      stadium: Stadium name.
+      away_qb_id: Away starting quarterback player_id.
+      away_qb_name: Away starting quarterback name.
+      home_qb_id: Home starting quarterback player_id.
+      home_qb_name: Home starting quarterback name.
+      away_coach: Away head coach.
+      home_coach: Home head coach.
+      referee: Referee.
+      is_played: true once the game has a final score.
+
+  player_game:
+    description: One row per player per game, with official box-score stats plus nflverse advanced stats (EPA, CPOE, target share). Covers offense, defense and special teams.
+    grain: player_id, game_id
+    primary_key: [player_id, game_id]
+    notes: Only players who recorded a stat in the game appear. Sum over games for custom ranges, e.g. the last 4 weeks.
+    column_groups: [player_identity, stats]
+    columns:
+      season: Season year.
+      week: Week number; postseason weeks are 19-22.
+      season_type: REG or POST.
+      game_id: Game identifier; join to games.
+      team: The player's team in this game.
+      opponent_team: The opposing team.
+      fantasy_points: Standard fantasy points.
+      fantasy_points_ppr: Point-per-reception fantasy points.
+
+  player_season:
+    description: One row per player per season per season_type, with official season totals. Use for season leaderboards and season comparisons.
+    grain: player_id, season, season_type
+    primary_key: [player_id, season, season_type]
+    notes: For a season's regular season totals filter season_type = 'REG'. Rate columns are season-level rates already.
+    column_groups: [player_identity, stats]
+    columns:
+      season: Season year.
+      season_type: REG or POST.
+      team: Last team the player played for in this season and season_type.
+      games: Games played.
+      fantasy_points: Standard fantasy points.
+      fantasy_points_ppr: Point-per-reception fantasy points.
+
+  team_game:
+    description: One row per team per game, with the team's offensive, defensive and special teams totals and the final score. Stat columns are what the team did (def_* columns are by the team's defense).
+    grain: team, game_id
+    primary_key: [team, game_id]
+    notes: For yards or points allowed, join to the opponent's row (same game_id, team = opponent_team) or use points_against.
+    column_groups: [stats]
+    columns:
+      season: Season year.
+      week: Week number; postseason weeks are 19-22.
+      team: Team abbreviation.
+      season_type: REG or POST.
+      game_id: Game identifier; join to games.
+      opponent_team: The opposing team.
+      home_away: "'home' or 'away'."
+      points_for: Points scored by the team.
+      points_against: Points scored by the opponent.
+      outcome: "'W', 'L' or 'T'; null if not played."
+
+  team_season:
+    description: One row per team per season per season_type, with season totals, win-loss record and points.
+    grain: team, season, season_type
+    primary_key: [team, season, season_type]
+    column_groups: [stats]
+    columns:
+      season: Season year.
+      team: Team abbreviation.
+      season_type: REG or POST.
+      games: Games played.
+      wins: Wins.
+      losses: Losses.
+      ties: Ties.
+      points_for: Points scored.
+      points_against: Points allowed.
+      point_differential: points_for minus points_against.
+
+  rosters:
+    description: One row per player per team per week on the roster, including inactive and injured players. Use for who was on a team, depth chart position, and roster status in a given week.
+    grain: player_id, team, season, week
+    columns:
+      season: Season year.
+      week: Week number.
+      game_type: REG, WC, DIV, CON or SB.
+      team: Team abbreviation.
+      player_id: NFL gsis_id.
+      full_name: Full name.
+      football_name: First name the player goes by.
+      position: Position abbreviation.
+      depth_chart_position: Position on the depth chart.
+      jersey_number: Jersey number.
+      status: Roster status that week, e.g. ACT (active), INA (inactive for the game), RES (reserve or injured), DEV (practice squad), CUT (released), RET (retired), TRD (traded).
+      status_description_abbr: Detailed status code from the league.
+      years_exp: Years of NFL experience.
+      rookie_year: Rookie season.
+      entry_year: Year the player entered the league.
+      draft_club: Team that drafted the player.
+      draft_number: Overall draft pick number.
+      college: College attended.
+      height: Height in inches.
+      weight: Weight in pounds.
+      birth_date: Date of birth.
+
+  plays:
+    description: One row per play from nflverse play-by-play, with game situation, outcome, players involved and model values (EPA, win probability, completion probability). Use for situational splits such as third down, red zone, fourth quarter, pass depth, or score state.
+    grain: game_id, play_id
+    primary_key: [game_id, play_id]
+    notes: Includes non-plays (timeouts, end of quarter) where play_type is null or 'no_play'. For offensive plays filter play_type IN ('pass', 'run') or use pass = 1 / rush = 1. Filter players by the *_player_id columns, never by the abbreviated *_player_name columns. Red zone is yardline_100 <= 20.
+    columns:
+      play_id: Play identifier, unique within a game.
+      game_id: Game identifier; join to games.
+      season: Season year.
+      season_type: REG or POST.
+      week: Week number; postseason weeks are 19-22.
+      game_date: Game date (YYYY-MM-DD, text).
+      home_team: Home team abbreviation.
+      away_team: Away team abbreviation.
+      posteam: Team with possession (the offense).
+      defteam: Team on defense.
+      posteam_type: "'home' or 'away' for the team with possession."
+      qtr: Quarter; 5 is overtime.
+      down: Down (1-4); null on kickoffs, extra points and non-plays.
+      ydstogo: Yards needed for a first down.
+      yardline_100: Yards from the opponent's end zone, 1-99. 20 or less is the red zone.
+      goal_to_go: 1 if it is goal to go.
+      time: Game clock at the start of the play (MM:SS).
+      game_seconds_remaining: Seconds left in the game (regulation counts down from 3600).
+      half_seconds_remaining: Seconds left in the half.
+      quarter_seconds_remaining: Seconds left in the quarter.
+      drive: Drive number in the game, as reported by the league.
+      fixed_drive: Drive number corrected by nflverse; use this for drive counts.
+      fixed_drive_result: How the drive ended, one of Touchdown, Field goal, Missed field goal, Punt, Turnover, Turnover on downs, Safety, Opp touchdown, End of half.
+      drive_play_count: Plays in the drive.
+      drive_time_of_possession: Drive duration (MM:SS).
+      series: Series number (a new series starts at each first down or change of possession).
+      series_success: 1 if the series produced a first down or touchdown.
+      score_differential: Offense score minus defense score before the play.
+      posteam_score: Offense score before the play.
+      defteam_score: Defense score before the play.
+      posteam_timeouts_remaining: Offense timeouts left.
+      defteam_timeouts_remaining: Defense timeouts left.
+      desc: Play description text from the league.
+      play_type: pass, run, punt, field_goal, kickoff, extra_point, qb_kneel, qb_spike, no_play, or null. Sacks are 'pass'; QB scrambles are 'run' with qb_scramble = 1 and pass = 1.
+      yards_gained: Yards gained on the play (excludes penalty yards).
+      shotgun: 1 if the offense was in shotgun formation.
+      no_huddle: 1 if the offense did not huddle.
+      qb_dropback: 1 if the quarterback dropped back (passes, sacks, scrambles).
+      qb_scramble: 1 if the quarterback scrambled.
+      qb_kneel: 1 if a kneel down.
+      qb_spike: 1 if a spike.
+      pass: 1 for dropback plays including sacks and scrambles, including plays nullified by penalty.
+      rush: 1 for designed runs (not scrambles), including plays nullified by penalty.
+      pass_attempt: 1 if the play counts as a pass attempt or sack.
+      rush_attempt: 1 if the play counts as a rushing attempt (includes scrambles).
+      complete_pass: 1 if a completed pass.
+      incomplete_pass: 1 if an incomplete pass.
+      interception: 1 if the pass was intercepted.
+      sack: 1 if the quarterback was sacked.
+      qb_hit: 1 if the quarterback was hit.
+      touchdown: 1 if any touchdown was scored on the play (either team).
+      pass_touchdown: 1 if a passing touchdown.
+      rush_touchdown: 1 if a rushing touchdown.
+      return_touchdown: 1 if a return touchdown.
+      first_down: 1 if the play gained a first down by any means.
+      first_down_pass: 1 if a first down by pass.
+      first_down_rush: 1 if a first down by rush.
+      first_down_penalty: 1 if a first down by penalty.
+      third_down_converted: 1 if a third down was converted.
+      third_down_failed: 1 if a third down was not converted.
+      fourth_down_converted: 1 if a fourth down was converted.
+      fourth_down_failed: 1 if a fourth down was not converted.
+      fumble: 1 if there was a fumble.
+      fumble_lost: 1 if a fumble was lost to the defense.
+      safety: 1 if a safety.
+      tackled_for_loss: 1 if the ball carrier was tackled behind the line.
+      penalty: 1 if a penalty was called.
+      penalty_team: Team that committed the penalty.
+      penalty_type: Penalty name, e.g. 'Offensive Holding', 'Defensive Pass Interference'.
+      penalty_yards: Penalty yards.
+      penalty_player_id: player_id of the penalized player.
+      penalty_player_name: Abbreviated name of the penalized player.
+      special_teams_play: 1 if a special teams play.
+      play_deleted: 1 if the play was deleted by the league (e.g. replaced after review); usually exclude.
+      aborted_play: 1 if the play was aborted (e.g. a fumbled snap).
+      pass_length: "'short' or 'deep' as charted by the league (deep is roughly 15+ air yards). Use air_yards for exact depth thresholds."
+      pass_location: left, middle or right.
+      air_yards: Air yards on the pass (distance past the line of scrimmage at the catch point or target).
+      yards_after_catch: Yards after the catch.
+      passing_yards: Passing yards credited on the play.
+      receiving_yards: Receiving yards credited on the play.
+      rushing_yards: Rushing yards credited on the play.
+      run_location: left, middle or right.
+      run_gap: end, guard or tackle.
+      field_goal_attempt: 1 if a field goal attempt.
+      field_goal_result: made, missed or blocked.
+      kick_distance: Kick distance in yards (field goals, punts, kickoffs).
+      extra_point_result: good, failed or blocked.
+      two_point_attempt: 1 if a two-point conversion attempt.
+      two_point_conv_result: success or failure.
+      punt_attempt: 1 if a punt.
+      kickoff_attempt: 1 if a kickoff.
+      return_team: Team returning a kick or turnover.
+      return_yards: Return yards.
+      passer_id: player_id of the dropback quarterback, including sacks and scrambles.
+      passer: Abbreviated name of the dropback quarterback.
+      rusher_id: player_id of the ball carrier, including scrambles.
+      rusher: Abbreviated name of the ball carrier.
+      receiver_id: player_id of the targeted receiver.
+      receiver: Abbreviated name of the targeted receiver.
+      passer_player_id: player_id of the passer on official pass attempts only.
+      passer_player_name: Abbreviated name of the passer on official pass attempts.
+      receiver_player_id: player_id of the targeted receiver on official targets.
+      receiver_player_name: Abbreviated name of the targeted receiver.
+      rusher_player_id: player_id of the ball carrier on official rushing attempts, including QB scrambles and kneels.
+      rusher_player_name: Abbreviated name of the rusher.
+      interception_player_id: player_id of the defender who intercepted.
+      interception_player_name: Abbreviated name of the defender who intercepted.
+      sack_player_id: player_id of the defender credited with a full sack.
+      sack_player_name: Abbreviated name of the defender credited with a full sack.
+      half_sack_1_player_id: player_id of the first defender sharing a sack.
+      half_sack_1_player_name: Abbreviated name of the first defender sharing a sack.
+      half_sack_2_player_id: player_id of the second defender sharing a sack.
+      half_sack_2_player_name: Abbreviated name of the second defender sharing a sack.
+      kicker_player_id: player_id of the kicker.
+      kicker_player_name: Abbreviated name of the kicker.
+      punter_player_id: player_id of the punter.
+      punter_player_name: Abbreviated name of the punter.
+      td_team: Team that scored the touchdown.
+      td_player_id: player_id of the player who scored the touchdown.
+      td_player_name: Abbreviated name of the touchdown scorer.
+      ep: Expected points before the play for the offense.
+      epa: Expected points added by the play for the offense.
+      qb_epa: EPA credited to the quarterback (excludes yards lost to a receiver fumble).
+      air_epa: EPA from air yards alone on pass plays.
+      yac_epa: EPA from yards after the catch.
+      success: 1 if epa > 0.
+      wp: Offense win probability before the play.
+      def_wp: Defense win probability before the play.
+      home_wp: Home team win probability before the play.
+      wpa: Win probability added by the play for the offense.
+      cp: Completion probability of the pass, 0-1.
+      cpoe: Completion percentage over expected on the pass, (complete_pass - cp) * 100.
+      xpass: Probability the play would be a dropback given the situation.
+      pass_oe: Dropback percentage over expected, (pass - xpass) * 100.
+      xyac_mean_yardage: Expected yards after catch.
+      home_score: Final home score of the game.
+      away_score: Final away score of the game.
+      result: Final home score minus away score.
+      total: Final combined score.
+      spread_line: Closing spread from the home team's view (positive means home favored).
+      total_line: Closing over/under total.
+      div_game: 1 if a divisional game.
+      roof: dome, outdoors, closed or open.
+      surface: Playing surface.
+      temp: Temperature in Fahrenheit.
+      wind: Wind speed in mph.
+      weather: Weather description text.
+      stadium: Stadium name.
+      home_coach: Home head coach.
+      away_coach: Away head coach.

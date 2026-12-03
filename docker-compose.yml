@@ -7,18 +7,16 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      # Mount databases
-      - ./nfl_complete_database.db:/app/nfl_complete_database.db
-      - ./nfl_users.db:/app/nfl_users.db
-      # Mount logs
+      # NFL DuckDB file and the users database persist here across restarts
+      - ./data:/app/data
       - ./logs:/app/logs
     environment:
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - ENVIRONMENT=development
+      - DATA_DIR=/app/data
     env_file:
       - .env
-    command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
     networks:
       - nfl-network
 
