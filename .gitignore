@@ -29,15 +29,11 @@ nfl-query-frontend/node_modules/
 nfl-query-frontend/build/
 
 # Tests
-tests/
-test_*.py
 debug_*.py
 *.bak
 *.backup
 
 # Documentation
-*.md
-docs/
 
 # Environment files (will be provided at runtime)
 .env
@@ -47,6 +43,10 @@ g-api.env
 # Misc
 .DS_Store
 old/
+
+# Data directory (NFL DuckDB versions, users database)
+data/
+*.duckdb
 
 # Test databases
 test_users.db
