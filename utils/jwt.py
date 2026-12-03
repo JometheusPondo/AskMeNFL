@@ -3,7 +3,11 @@ from jose import JWTError, jwt
 from datetime import datetime, timedelta
 from typing import Optional
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-change-in-production")
+_DEV_SECRET = "dev-only-secret-not-for-production"
+SECRET_KEY = os.getenv("JWT_SECRET_KEY") or _DEV_SECRET
+
+if SECRET_KEY == _DEV_SECRET and os.getenv("ENVIRONMENT", "development") == "production":
+    raise RuntimeError("JWT_SECRET_KEY must be set in production")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
 

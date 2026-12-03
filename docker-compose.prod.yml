@@ -6,7 +6,9 @@ services:
     container_name: nfl-backend-prod
     restart: always
     ports:
-      - "8000:8000"
+      # Localhost only: the public reaches the API through the frontend's nginx,
+      # which is what makes the X-Real-IP header trustworthy for rate limiting
+      - "127.0.0.1:8000:8000"
     volumes:
       # Mount databases as volumes
       - nfl-data:/app/data
@@ -16,6 +18,9 @@ services:
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - ENVIRONMENT=production
       - DATA_DIR=/app/data
+      - TRUST_PROXY_HEADERS=true
+      - LLM_PROVIDER=${LLM_PROVIDER:-gemini}
+      - LLM_MODEL=${LLM_MODEL:-gemini-2.5-pro}
     networks:
       - nfl-network
     deploy:

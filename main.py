@@ -6,19 +6,23 @@ Refactored with OOP architecture
 import os
 import sqlite3
 
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
 import logging
 from contextlib import asynccontextmanager
 from database.userDB import UserDatabase
 from models.user import User
-from utils.authDependencies import setUserDatabase, getCurrentUser
+from utils.authDependencies import setUserDatabase, getCurrentUser, getOptionalUser
 from utils.jwt import createAccessToken
-from services.queryProcessor import QueryProcessor
-from llm.geminiProvider import GeminiProvider
 from utils.password import hashPassword, verifyPassword
+from query_engine.backend import NflDataBackend
+from query_engine.contract import QueryError, QueryRequest, QueryResponse
+from query_engine.engine import QueryEngine
+from query_engine.llm import client_from_env
+from query_engine.ratelimit import RateLimiter, limits_from_env
 
 # GLOBAL VARIABLES
 
@@ -29,32 +33,21 @@ userDb: Optional[UserDatabase] = None
 # DB NAMES
 
 DATA_DIR = os.getenv('DATA_DIR', '/app/data')
-NFL_DB = os.path.join(DATA_DIR, 'nfl_complete_database.db')
 USER_DB = os.path.join(DATA_DIR, 'user_database.db')
 
+# Rate limits for /query: anonymous callers by IP, signed-in callers by user id
+ANON_LIMITS = limits_from_env("QUERY_LIMIT_ANON", per_minute = 5, per_day = 50)
+USER_LIMITS = limits_from_env("QUERY_LIMIT_USER", per_minute = 15, per_day = 500)
+TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()]
+
 # Pydantic Models (API Layer)
-
-class QueryRequest(BaseModel):
-    question: str = Field(..., description = "What do you want to know?")
-    include_sql: bool = Field(default = False, description = "Include generated SQL in response")
-    model: str = Field(default = "gemini", description = "LLM model to use (currently only 'gemini')")
-
-
-# Query response endpoint class
-class QueryResponse(BaseModel):
-    success: bool
-    data: Optional[List[Dict[str, Any]]] = None
-    columns: Optional[List[str]] = None
-    sqlQuery: Optional[str] = None
-    error: Optional[str] = None
-    timing: Dict[str, float] = Field(default_factory=dict)
-    rowsReturned: int = 0
-
 
 # db status endpoint class
 class DatabaseStatus(BaseModel):
     connected: bool
-    totalPlays: int = 0
+    latestSeason: Optional[int] = None
+    latestCompletedWeek: Optional[int] = None
     error: Optional[str] = None
 
 
@@ -116,39 +109,27 @@ class SavedQueriesListResponse(BaseModel):
 
 # Initialization
 
-queryProcessor: Optional[QueryProcessor] = None
-geminiProvider: Optional[GeminiProvider] = None
+nflBackend: Optional[NflDataBackend] = None
+queryEngine: Optional[QueryEngine] = None
+rateLimiter = RateLimiter()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    global queryProcessor, geminiProvider, userDb
+    global nflBackend, queryEngine, userDb
 
     logger.info("Initializing Ask me NFL...")
 
     try:
-        geminiProvider = GeminiProvider(modelName = 'gemini-2.5-pro')
-        logger.info(f"✓ Gemini Provider initialized")
-
-        queryProcessor = QueryProcessor(
-            db_path = NFL_DB,
-            llm_provider = geminiProvider
-        )
-
         userDb = UserDatabase(USER_DB)
         userDb.createTable()
         setUserDatabase(userDb)
         logger.info('User database initialized')
 
-        queryProcessor.connect()
-
-        schema = queryProcessor.getFullSchema()
-        geminiProvider._databaseSchema = schema
-
-        logger.info(f"✓ Database connected: {queryProcessor.isConnected}")
-        total_plays = queryProcessor.totalPlays if queryProcessor.totalPlays else 0
-        logger.info(f"✓ Total plays loaded: {total_plays:,}")
-        logger.info("✓ Ask me NFL ready!")
+        llm = client_from_env()
+        nflBackend = NflDataBackend()
+        queryEngine = await QueryEngine.create(nflBackend, llm)
+        logger.info(f"✓ Query engine ready ({llm.name})")
 
     except Exception as e:
         logger.error(f"Failed to initialize system: {e}")
@@ -157,8 +138,8 @@ async def lifespan(app: FastAPI):
     yield
 
     logger.info("Shutting down Ask Me NFL...")
-    if queryProcessor:
-        queryProcessor.disconnect()
+    if nflBackend:
+        nflBackend.store.close()
 
 
 # ==========
@@ -175,8 +156,8 @@ app = FastAPI(
 # CORS connector to React front
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -206,79 +187,66 @@ async def root():
 async def health_check():
     return {
         "status": "healthy",
-        "databaseConnected": queryProcessor.isConnected if queryProcessor else False
+        "databaseConnected": nflBackend is not None and nflBackend.store.is_available()
     }
 
 
 @app.get("/status", response_model=DatabaseStatus, summary="Database status")
 async def get_status():
-    if not queryProcessor:
+    if not nflBackend:
         raise HTTPException(status_code=503, detail="Service not initialized")
 
-    if queryProcessor.isConnected:
-        return DatabaseStatus(
-            connected=True,
-            totalPlays=queryProcessor.totalPlays
-        )
-    else:
-        return DatabaseStatus(
-            connected=False,
-            error="Database not connected"
-        )
+    try:
+        freshness = nflBackend.store.freshness()
+    except Exception as e:
+        logger.error(f"Status check failed: {e}")
+        return DatabaseStatus(connected=False, error="Database not available")
+
+    return DatabaseStatus(
+        connected=True,
+        latestSeason=freshness["latest_season"],
+        latestCompletedWeek=freshness["latest_completed_week"]
+    )
 
 
 @app.get("/models", summary="Available LLM models")
 async def get_available_models():
-    models = []
+    if not queryEngine:
+        return {"models": []}
 
-    if geminiProvider:
-        models.append({
-            "id": "gemini",
-            "name": geminiProvider.getProviderName(),
-            "model": geminiProvider._modelName,
-            "available": True,
-            "description": "Google Gemini AI"
-        })
-
-    return {"models": models}
+    llm = queryEngine.llm
+    return {"models": [{"id": llm.name, "model": getattr(llm, "_model", None), "available": True}]}
 
 
-@app.post("/query", response_model = QueryResponse, summary = "Execute query")
-async def execute_query(request: QueryRequest):
+def _clientKey(request: Request, user: Optional[User]) -> str:
+    if user is not None:
+        return f"user:{user.id}"
 
-    if not queryProcessor:
+    if TRUST_PROXY_HEADERS:
+        forwarded = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if forwarded:
+            return f"ip:{forwarded}"
+
+    return f"ip:{request.client.host if request.client else 'unknown'}"
+
+
+@app.post("/query", response_model = QueryResponse, summary = "Answer a question about NFL stats")
+async def execute_query(body: QueryRequest, request: Request, user: Optional[User] = Depends(getOptionalUser)):
+
+    if not queryEngine:
         raise HTTPException(status_code=503, detail="Service not initialized")
 
-    if request.model != "gemini":
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown model: {request.model}. Currently only 'gemini' is supported."
+    limits = USER_LIMITS if user is not None else ANON_LIMITS
+    decision = rateLimiter.check(_clientKey(request, user), limits)
+    if not decision.allowed:
+        limited = QueryResponse(
+            success = False,
+            question = body.question,
+            error = QueryError(code = "rate_limited", message = f"Too many questions. Try again in {decision.retry_after_s} seconds.")
         )
+        return JSONResponse(status_code = 429, content = limited.model_dump(), headers = {"Retry-After": str(decision.retry_after_s)})
 
-
-    result = queryProcessor.processInput(
-        query=request.question,
-        includeSQL=request.include_sql
-    )
-
-
-    if not result['success']:
-        return QueryResponse(
-            success=False,
-            error=result.get('error', 'Unknown error'),
-            timing=result.get('responseTime', {}),
-            sqlQuery=result.get('sqlQuery')
-        )
-
-
-    return QueryResponse(
-        success=True,
-        data=result['data'],
-        columns=result['columns'],
-        rowsReturned=result['rowsReturned'],
-        sqlQuery=result.get('sqlQuery'),
-        timing=result['responseTime']
-    )
+    return await queryEngine.answer(body)
 
 
 @app.get("/examples", summary = "Example queries")
@@ -286,14 +254,14 @@ async def get_examples():
 
     return {
         "examples": [
-            "Top 5 QBs by passing yards per attempt in 2025",
-            "Jared Goff vs. Patrick Mahomes major QB statistics",
+            "Who leads the league in passing yards this season?",
+            "Top 5 QBs by passing yards per attempt in 2025, minimum 200 attempts",
+            "Jared Goff vs. Patrick Mahomes passing yards, touchdowns and interceptions by season",
             "When was the last time Jared Goff threw 3 interceptions in a single game?",
-            "2024 QB leaders in redzone interceptions",
-            "Compare Sam Darnold and Baker Mayfield all passing stats 2025",
-            "What's the highest single game sack count for a defender, all-time?",
-            "Which teams have turned the ball over the most on third down?",
-            "Show me TJ Watt's total sacks vs. divisional opponents all-time"
+            "Which teams have turned the ball over the most on third down since 2020?",
+            "What's the highest single game sack count for a defender since 2010?",
+            "Show me TJ Watt's total sacks vs. divisional opponents all-time",
+            "Josh Allen rushing yards by season"
         ]
     }
 
