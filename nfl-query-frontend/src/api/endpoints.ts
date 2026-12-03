@@ -2,7 +2,8 @@ import { ApiError, request } from './client';
 
 export interface DatabaseStatus {
   connected: boolean;
-  totalPlays: number;
+  latestSeason?: number | null;
+  latestCompletedWeek?: number | null;
   error?: string | null;
 }
 

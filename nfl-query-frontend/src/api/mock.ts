@@ -194,7 +194,7 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function mockFetch(path: string, init: RequestInit): Promise<Response> {
   await delay(path === '/query' ? 900 : 100);
 
-  if (path === '/status') return json({ connected: true, totalPlays: 1_312_457 });
+  if (path === '/status') return json({ connected: true, latestSeason: 2026, latestCompletedWeek: 13 });
   if (path === '/examples') {
     return json({
       examples: [

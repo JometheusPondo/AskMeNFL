@@ -76,7 +76,7 @@ beforeEach(() => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/status') return json({ connected: true, totalPlays: 10 });
+      if (url === '/api/status') return json({ connected: true, latestSeason: 2026, latestCompletedWeek: 13 });
       if (url === '/api/examples') return json({ examples: ['Top passers 2026'] });
       if (url === '/api/query') {
         const body = JSON.parse(String(init?.body));

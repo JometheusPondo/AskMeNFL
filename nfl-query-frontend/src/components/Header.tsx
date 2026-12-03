@@ -16,11 +16,10 @@ interface HeaderProps {
 function DataStatus() {
   const status = useQuery({ queryKey: ['status'], queryFn: getStatus, refetchInterval: 5 * 60_000, retry: false });
   const connected = status.data?.connected ?? false;
-  const label = status.isPending
-    ? 'Checking data…'
-    : connected
-      ? `${(status.data?.totalPlays ?? 0).toLocaleString('en-US')} plays`
-      : 'Data offline';
+  const season = status.data?.latestSeason;
+  const week = status.data?.latestCompletedWeek;
+  const coverage = season ? `Data through ${season}${week ? `, week ${week}` : ''}` : 'Data connected';
+  const label = status.isPending ? 'Checking data…' : connected ? coverage : 'Data offline';
 
   return (
     <span className="hidden items-center gap-2 text-xs text-muted md:inline-flex" title={status.data?.error ?? undefined}>
