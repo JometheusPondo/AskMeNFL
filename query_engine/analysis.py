@@ -232,17 +232,25 @@ def _rerank(candidates: list[PlayerCandidate], positions: set[str]) -> Optional[
     return None
 
 
-_PINNED = re.compile(r"([A-Z][A-Za-z.'’\- ]+?) \(([A-Z]{1,4}), ([A-Z]{2,3})\)")
+_PINNED = re.compile(r"((?:[A-Z][A-Za-z.'’\-]*\s){0,3}[A-Z][A-Za-z.'’\-]*) \(([A-Z]{1,4}), ([A-Z]{2,3})\)")
 
 
-def _pinned_players(question: str, backend: DataBackend, season: Optional[int]) -> list[tuple[int, int, PlayerCandidate]]:
-    """Names written as 'Josh Allen (QB, BUF)', the form our clarify options use, resolved by position and team."""
+def _pinned_players(question: str, backend: DataBackend) -> list[tuple[int, int, PlayerCandidate]]:
+    """Names written as 'Josh Allen (QB, BUF)', the form our clarify options use, resolved by position and team.
+
+    The capitalized run before the parenthesis may include a leading word such as 'Did',
+    so shorter tails of it are tried until one resolves.
+    """
     found = []
     for m in _PINNED.finditer(question):
-        match = backend.resolve_player(m.group(1), season=None)
-        fitting = [c for c in match.candidates if (c.position or "").upper() == m.group(2) and (c.team or "").upper() == m.group(3)]
-        if len(fitting) == 1:
-            found.append((m.start(), m.end(), fitting[0]))
+        words = m.group(1).split()
+        for skip in range(len(words) - 1):
+            match = backend.resolve_player(" ".join(words[skip:]), season=None)
+            fitting = [c for c in match.candidates if (c.position or "").upper() == m.group(2) and (c.team or "").upper() == m.group(3)]
+            if len(fitting) == 1:
+                start = m.start(1) + m.group(1).index(words[skip])
+                found.append((start, m.end(), fitting[0]))
+                break
 
     return found
 
@@ -260,7 +268,7 @@ def find_players(question: str, backend: DataBackend, season: Optional[int], ski
     positions = position_hint(question)
     seen_ids: set[str] = set()
 
-    for start, end, player in _pinned_players(question, backend, season):
+    for start, end, player in _pinned_players(question, backend):
         for j, (_, t_start, t_end) in enumerate(tokens):
             if t_start < end and t_end > start:
                 used[j] = True
@@ -290,7 +298,8 @@ def find_players(question: str, backend: DataBackend, season: Optional[int], ski
                 used[j] = True
 
             if best is None:
-                ambiguous.append(AmbiguousPlayer(mention, candidates[:4]))
+                fits_first = sorted(candidates, key=lambda c: (c.position or "").upper() not in positions)
+                ambiguous.append(AmbiguousPlayer(mention, fits_first[:4]))
             elif best.player_id not in seen_ids:
                 seen_ids.add(best.player_id)
                 resolved.append(PlayerRef(mention, best))

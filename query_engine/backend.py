@@ -101,7 +101,7 @@ class NflDataBackend:
 
         def convert(c) -> PlayerCandidate:
             exact = normalize_name(c.matched_alias) == wanted
-            return PlayerCandidate(c.player_id, c.display_name, c.position, c.team, c.games_in_scope, c.score, exact)
+            return PlayerCandidate(c.player_id, c.display_name, c.position, c.team, c.games_played, c.score, exact)
 
         candidates = [convert(c) for c in resolution.candidates]
         best = convert(resolution.best) if resolution.best else None

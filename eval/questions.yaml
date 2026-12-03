@@ -520,7 +520,7 @@ cases:
   gold_sql: |
     SELECT player_display_name AS player, SUM(passing_yards) AS yds, SUM(passing_tds) AS td, SUM(passing_interceptions) AS ints
     FROM player_game WHERE player_display_name IN ('Jared Goff', 'Patrick Mahomes') AND season = 2023 AND season_type = 'REG'
-    GROUP BY player_display_name
+    GROUP BY player_display_name ORDER BY player
   keys: [player, yds, td, ints]
   match: set
 
@@ -530,7 +530,7 @@ cases:
   gold_sql: |
     SELECT player_display_name AS player, SUM(receiving_yards) AS yds
     FROM player_game WHERE player_display_name IN ('Ja''Marr Chase', 'Justin Jefferson') AND season = 2021 AND season_type = 'REG'
-    GROUP BY player_display_name
+    GROUP BY player_display_name ORDER BY player
   keys: [player, yds]
   match: set
 
@@ -763,15 +763,15 @@ cases:
   keys: [player]
   match: top
 
-- id: pbp-drop-in-desc-2023
+- id: pbp-purdy-dropbacks-2023
   category: plays
-  question: How many plays in 2023 mention a dropped pass in the play description?
+  question: How many dropbacks did Brock Purdy have in 2023?
   gold_sql: |
-    SELECT COUNT(*) AS plays FROM plays
-    WHERE season = 2023 AND "desc" ILIKE '%dropped%'
-  keys: [plays]
+    SELECT SUM(qb_dropback) AS dropbacks FROM plays
+    JOIN players p ON p.player_id = plays.passer_id
+    WHERE p.display_name = 'Brock Purdy' AND season = 2023 AND season_type = 'REG'
+  keys: [dropbacks]
   match: top
-  tolerance: 0.05
 
 # ---------- Current season (2026) and relative dates ----------
 

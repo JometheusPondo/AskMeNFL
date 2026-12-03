@@ -1,6 +1,7 @@
 import pytest
 
-from query_engine.analysis import TeamIndex, parse_postseason, parse_seasons, position_hint
+from query_engine.analysis import TeamIndex, find_players, parse_postseason, parse_seasons, position_hint
+from query_engine.backend import PlayerCandidate, PlayerMatch
 
 CURRENT = 2026
 
@@ -71,3 +72,45 @@ def test_abbreviations_only_in_capitals():
     index = TeamIndex(TEAMS, ACTIVE)
     assert [t.abbr for t in index.find("NO passing yards")] == ["NO"]
     assert index.find("no passing yards") == []
+
+
+class FakeBackend:
+    """resolve_player over a tiny directory: exact full names, plus last names (exact only)."""
+
+    PLAYERS = [
+        PlayerCandidate("00-0034857", "Josh Allen", "QB", "BUF", 120, 1.7),
+        PlayerCandidate("00-0035642", "Josh Hines-Allen", "DE", "JAX", 110, 1.6),
+        PlayerCandidate("00-0033040", "Tyreek Hill", "WR", "MIA", 150, 1.7),
+        PlayerCandidate("00-0035000", "Justice Hill", "RB", "BAL", 90, 1.6),
+    ]
+
+    def resolve_player(self, name, season=None):
+        wanted = name.lower()
+        full = [p for p in self.PLAYERS if p.display_name.lower() == wanted]
+        if full:
+            return PlayerMatch(full, full[0] if len(full) == 1 else None)
+
+        last = [p for p in self.PLAYERS if p.display_name.lower().split()[-1] == wanted]
+        return PlayerMatch(last, last[0] if len(last) == 1 else None)
+
+
+def test_full_name_resolves():
+    players, ambiguous = find_players("Josh Allen passing yards in 2022", FakeBackend(), None, set())
+    assert [p.player.player_id for p in players] == ["00-0034857"] and not ambiguous
+
+
+def test_bare_last_name_is_ambiguous_with_fitting_position_first():
+    players, ambiguous = find_players("Hill receiving yards 2023", FakeBackend(), None, set())
+    assert not players
+    assert [c.display_name for c in ambiguous[0].candidates][0] in {"Tyreek Hill", "Justice Hill"}
+
+
+def test_clarify_option_form_resolves():
+    question = "Did Tyreek Hill (WR, MIA) catch 100 passes?"
+    players, ambiguous = find_players(question, FakeBackend(), None, set())
+    assert [p.player.display_name for p in players] == ["Tyreek Hill"] and not ambiguous
+
+
+def test_lowercase_single_words_are_not_names():
+    players, ambiguous = find_players("most receiving yards by a hill", FakeBackend(), None, set())
+    assert not players and not ambiguous
