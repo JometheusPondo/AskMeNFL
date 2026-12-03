@@ -44,16 +44,20 @@ def getCurrentUser(credentials: HTTPAuthorizationCredentials = Depends(security)
     return user
 
 
+# No token means an anonymous caller; a token that is present but invalid or stale is a 401,
+# so the client can clear it instead of silently falling back to anonymous limits.
 def getOptionalUser(credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error = False)), db: UserDatabase = Depends(getUserDatabase)) -> Optional[User]:
     if credentials is None:
         return None
 
-    token = credentials.credentials
-    username = verifyToken(token)
+    username = verifyToken(credentials.credentials)
+    user = db.getUserByUsername(username) if username else None
 
-    if username is None:
-        return None
-
-    user = db.getUserByUsername(username)
+    if user is None:
+        raise HTTPException(
+            status_code = status.HTTP_401_UNAUTHORIZED,
+            detail = "Invalid or expired token",
+            headers = {"WWW-Authenticate": "Bearer"}
+        )
 
     return user

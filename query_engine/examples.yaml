@@ -1,0 +1,171 @@
+# Worked examples shown to the model. The engine picks the few most similar
+# to each question. Keep these different from eval/questions.yaml so the
+# eval measures generalization, not recall (tests/test_examples.py checks).
+#
+# player ids in these examples are placeholders the engine supplies at run
+# time; examples use realistic ids so the model sees the pattern.
+
+examples:
+
+- question: Who led the league in receiving yards in 2022?
+  facts: "Seasons: 2022. Regular season."
+  sql: |
+    SELECT player_display_name, team, receiving_yards, receptions, games
+    FROM player_season
+    WHERE season = 2022 AND season_type = 'REG'
+    ORDER BY receiving_yards DESC
+    LIMIT 10
+  answer_template: "{player_display_name} led the NFL with {receiving_yards} receiving yards in 2022."
+  chart: {kind: bar, x: player_display_name, y: receiving_yards}
+
+- question: How many rushing yards did Saquon Barkley have in 2022?
+  facts: "Players: Saquon Barkley = player_id '00-0034844' (RB). Seasons: 2022. Regular season."
+  sql: |
+    SELECT player_display_name, season, team, rushing_yards, carries, rushing_tds, games
+    FROM player_season
+    WHERE player_id = '00-0034844' AND season = 2022 AND season_type = 'REG'
+  answer_template: "{player_display_name} ran for {rushing_yards} yards on {carries} carries in 2022."
+  chart: null
+
+- question: Joe Burrow passing yards and touchdowns by season
+  facts: "Players: Joe Burrow = player_id '00-0036442' (QB). Seasons: all loaded. Regular season."
+  sql: |
+    SELECT season, passing_yards, passing_tds, passing_interceptions, games
+    FROM player_season
+    WHERE player_id = '00-0036442' AND season_type = 'REG'
+    ORDER BY season
+  answer_template: null
+  chart: {kind: line, x: season, y: [passing_yards]}
+
+- question: Compare Davante Adams and Stefon Diggs receiving stats in 2021
+  facts: "Players: Davante Adams = '00-0031381' (WR); Stefon Diggs = '00-0031588' (WR). Seasons: 2021. Regular season."
+  sql: |
+    SELECT player_display_name, receptions, targets, receiving_yards, receiving_tds,
+           ROUND(receiving_yards * 1.0 / NULLIF(receptions, 0), 1) AS yards_per_reception
+    FROM player_season
+    WHERE player_id IN ('00-0031381', '00-0031588') AND season = 2021 AND season_type = 'REG'
+    ORDER BY receiving_yards DESC
+  answer_template: "{player_display_name} had more receiving yards ({receiving_yards})."
+  chart: {kind: bar, x: player_display_name, y: [receiving_yards]}
+
+- question: Best passer rating style efficiency in 2021, yards per attempt, minimum 250 attempts
+  facts: "Seasons: 2021. Regular season. Qualifier stated: 250 attempts."
+  sql: |
+    SELECT player_display_name, team, attempts,
+           ROUND(passing_yards * 1.0 / attempts, 2) AS yards_per_attempt
+    FROM player_season
+    WHERE season = 2021 AND season_type = 'REG' AND attempts >= 250
+    ORDER BY yards_per_attempt DESC
+    LIMIT 10
+  answer_template: "{player_display_name} led qualified passers with {yards_per_attempt} yards per attempt."
+  chart: {kind: bar, x: player_display_name, y: yards_per_attempt}
+  assumptions: ["Minimum 250 pass attempts"]
+
+- question: When was the last time Kirk Cousins threw 4 touchdown passes in a game?
+  facts: "Players: Kirk Cousins = '00-0029604' (QB). Seasons: all loaded."
+  sql: |
+    SELECT season, week, season_type, team, opponent_team, passing_tds, passing_yards
+    FROM player_game
+    WHERE player_id = '00-0029604' AND passing_tds >= 4
+    ORDER BY season DESC, week DESC
+    LIMIT 1
+  answer_template: "Week {week} of {season} against {opponent_team}, with {passing_tds} TD passes."
+  chart: null
+  assumptions: ["Counts regular season and playoffs", "4 or more touchdown passes"]
+
+- question: Most total yards from scrimmage in a single game in 2022
+  facts: "Seasons: 2022. Regular season."
+  sql: |
+    SELECT player_display_name, week, team, opponent_team,
+           rushing_yards + receiving_yards AS scrimmage_yards, rushing_yards, receiving_yards
+    FROM player_game
+    WHERE season = 2022 AND season_type = 'REG'
+    ORDER BY scrimmage_yards DESC
+    LIMIT 10
+  answer_template: "{player_display_name} had {scrimmage_yards} scrimmage yards in week {week} vs {opponent_team}."
+  chart: {kind: bar, x: player_display_name, y: scrimmage_yards}
+
+- question: Which teams had the best point differential in 2021?
+  facts: "Seasons: 2021. Regular season."
+  sql: |
+    SELECT team, wins, losses, ties, points_for, points_against, point_differential
+    FROM team_season
+    WHERE season = 2021 AND season_type = 'REG'
+    ORDER BY point_differential DESC
+    LIMIT 10
+  answer_template: "{team} had the best point differential at {point_differential}."
+  chart: {kind: bar, x: team, y: point_differential}
+
+- question: Eagles wins by season
+  facts: "Teams: Philadelphia Eagles = 'PHI'. Seasons: all loaded. Regular season."
+  sql: |
+    SELECT season, wins, losses, ties
+    FROM team_season
+    WHERE team = 'PHI' AND season_type = 'REG'
+    ORDER BY season
+  answer_template: null
+  chart: {kind: line, x: season, y: wins}
+
+- question: Which quarterbacks had the most passing touchdowns inside the 10 yard line in 2021?
+  facts: "Seasons: 2021. Regular season. Situational question, so use plays."
+  sql: |
+    SELECT p.display_name AS player, pl.posteam AS team, SUM(pl.pass_touchdown) AS td_passes
+    FROM plays pl
+    JOIN players p ON p.player_id = pl.passer_player_id
+    WHERE pl.season = 2021 AND pl.season_type = 'REG' AND pl.yardline_100 <= 10
+    GROUP BY p.display_name, pl.posteam
+    ORDER BY td_passes DESC
+    LIMIT 10
+  answer_template: "{player} threw {td_passes} touchdown passes inside the 10."
+  chart: {kind: bar, x: player, y: td_passes}
+
+- question: Patrick Mahomes completion percentage on third down in 2022
+  facts: "Players: Patrick Mahomes = '00-0033873' (QB). Seasons: 2022. Regular season. Situational question, so use plays."
+  sql: |
+    SELECT COUNT(*) FILTER (WHERE pass_attempt = 1 AND sack = 0) AS attempts,
+           SUM(complete_pass) AS completions,
+           ROUND(100.0 * SUM(complete_pass) / NULLIF(COUNT(*) FILTER (WHERE pass_attempt = 1 AND sack = 0), 0), 1) AS completion_pct
+    FROM plays
+    WHERE passer_player_id = '00-0033873' AND season = 2022 AND season_type = 'REG' AND down = 3
+  answer_template: "He completed {completion_pct}% of third-down passes ({completions} of {attempts})."
+  chart: null
+  columns: {completion_pct: {label: "Comp %", type: pct, decimals: 1}}
+
+- question: Defensive EPA per play allowed by team in 2022
+  facts: "Seasons: 2022. Regular season. Lower EPA allowed is better for a defense."
+  sql: |
+    SELECT defteam AS team, ROUND(AVG(epa), 3) AS epa_per_play_allowed, COUNT(*) AS plays
+    FROM plays
+    WHERE season = 2022 AND season_type = 'REG' AND (pass = 1 OR rush = 1) AND epa IS NOT NULL
+    GROUP BY defteam
+    ORDER BY epa_per_play_allowed ASC
+    LIMIT 32
+  answer_template: "{team} allowed the lowest EPA per play ({epa_per_play_allowed})."
+  chart: {kind: bar, x: team, y: epa_per_play_allowed, invertY: true}
+
+- question: Most playoff rushing yards since 2015
+  facts: "Seasons: 2015 onward. Postseason."
+  sql: |
+    SELECT player_display_name, SUM(rushing_yards) AS rushing_yards, SUM(carries) AS carries,
+           COUNT(DISTINCT season) AS postseasons
+    FROM player_season
+    WHERE season >= 2015 AND season_type = 'POST'
+    GROUP BY player_id, player_display_name
+    ORDER BY rushing_yards DESC
+    LIMIT 10
+  answer_template: "{player_display_name} has the most playoff rushing yards since 2015 with {rushing_yards}."
+  chart: {kind: bar, x: player_display_name, y: rushing_yards}
+
+- question: Packers record against the Bears since 2010
+  facts: "Teams: Green Bay Packers = 'GB'; Chicago Bears = 'CHI'. Seasons: 2010 onward."
+  sql: |
+    SELECT
+      SUM(CASE WHEN (home_team = 'GB' AND result > 0) OR (away_team = 'GB' AND result < 0) THEN 1 ELSE 0 END) AS gb_wins,
+      SUM(CASE WHEN (home_team = 'GB' AND result < 0) OR (away_team = 'GB' AND result > 0) THEN 1 ELSE 0 END) AS chi_wins,
+      SUM(CASE WHEN result = 0 THEN 1 ELSE 0 END) AS ties
+    FROM games
+    WHERE season >= 2010 AND is_played
+      AND ((home_team = 'GB' AND away_team = 'CHI') OR (home_team = 'CHI' AND away_team = 'GB'))
+  answer_template: "Green Bay is {gb_wins}-{chi_wins} against Chicago since 2010."
+  chart: null
+  assumptions: ["Includes playoff meetings"]

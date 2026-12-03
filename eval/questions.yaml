@@ -1,0 +1,979 @@
+# Evaluation set for the question engine.
+#
+# Each case is a question with a hand-written gold query. The runner executes
+# the gold query, then checks that the engine's answer contains the same
+# values (column names do not matter; see eval/compare.py).
+#
+# Gold queries use only the verbatim nflverse views (player_game, plays,
+# games, players, teams) so they stay independent of the derived views the
+# engine is free to use.
+#
+# Fields
+#   id, category, question  - identity
+#   gold_sql                - the query that defines the right answer
+#   keys                    - gold columns that make up the answer
+#   match                   - top: first rows in order | set: every gold row somewhere | error: engine must decline
+#   rows                    - how many gold rows to check (default: all)
+#   live                    - true when the answer can still change (includes the current season);
+#                             every other case has its gold answer pinned in eval/expected.json by
+#                             `python -m eval.pin`, which catches data or gold-query drift
+#   tolerance               - allowed numeric difference (default 0.05)
+#   error_codes             - for match: error, the acceptable error codes (default: any)
+#   chart                   - chart kind the engine should pick (optional)
+#
+# Conventions the gold answers assume: regular season unless the question
+# says playoffs; current season 2026; names are nflverse display names.
+
+cases:
+
+# ---------- Season leaders ----------
+
+- id: lead-pass-yds-2023
+  category: leaders
+  question: Who led the NFL in passing yards in 2023?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(passing_yards) AS yds
+    FROM player_game WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: lead-rush-yds-2022-top5
+  category: leaders
+  question: Top 5 rushers by rushing yards in 2022
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(rushing_yards) AS yds
+    FROM player_game WHERE season = 2022 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 5
+  keys: [player, yds]
+  match: top
+  chart: bar
+
+- id: lead-sacks-2021
+  category: leaders
+  question: Most sacks by a defender in 2021
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(def_sacks) AS sacks
+    FROM player_game WHERE season = 2021 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY sacks DESC LIMIT 1
+  keys: [player, sacks]
+  match: top
+
+- id: lead-rec-2019-top10
+  category: leaders
+  question: Top 10 receivers by receptions in 2019
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(receptions) AS rec
+    FROM player_game WHERE season = 2019 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY rec DESC LIMIT 10
+  keys: [player, rec]
+  match: set
+  chart: bar
+
+- id: lead-pass-td-2018
+  category: leaders
+  question: Who threw the most touchdown passes in 2018?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(passing_tds) AS td
+    FROM player_game WHERE season = 2018 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY td DESC LIMIT 1
+  keys: [player, td]
+  match: top
+
+- id: lead-int-thrown-2022
+  category: leaders
+  question: Which quarterback threw the most interceptions in 2022?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(passing_interceptions) AS ints
+    FROM player_game WHERE season = 2022 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY ints DESC LIMIT 1
+  keys: [ints]
+  match: top
+
+- id: lead-def-int-2023
+  category: leaders
+  question: Who had the most interceptions on defense in 2023?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(def_interceptions) AS ints
+    FROM player_game WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY ints DESC LIMIT 1
+  keys: [player, ints]
+  match: top
+
+- id: lead-tfl-2023
+  category: leaders
+  question: Who led the league in tackles for loss in 2023?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(def_tackles_for_loss) AS tfl
+    FROM player_game WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY tfl DESC LIMIT 1
+  keys: [tfl]
+  match: top
+
+- id: lead-fg-made-2023-top5
+  category: leaders
+  question: Top 5 kickers by field goals made in 2023
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(fg_made) AS fgm
+    FROM player_game WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY fgm DESC LIMIT 5
+  keys: [fgm]
+  match: top
+
+- id: lead-rush-td-2023
+  category: leaders
+  question: Who had the most rushing touchdowns in 2023?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(rushing_tds) AS td
+    FROM player_game WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY td DESC LIMIT 1
+  keys: [player, td]
+  match: top
+
+- id: lead-te-rec-yds-2022-top5
+  category: leaders
+  question: Top 5 tight ends by receiving yards in 2022
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(receiving_yards) AS yds
+    FROM player_game WHERE season = 2022 AND season_type = 'REG' AND position = 'TE'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 5
+  keys: [player, yds]
+  match: top
+  chart: bar
+
+- id: lead-rb-rec-2021
+  category: leaders
+  question: Which running back caught the most passes in 2021?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(receptions) AS rec
+    FROM player_game WHERE season = 2021 AND season_type = 'REG' AND position = 'RB'
+    GROUP BY player_id, player_display_name ORDER BY rec DESC LIMIT 1
+  keys: [player, rec]
+  match: top
+
+- id: lead-ppr-2023
+  category: leaders
+  question: Who scored the most PPR fantasy points in 2023?
+  gold_sql: |
+    SELECT player_display_name AS player, ROUND(SUM(fantasy_points_ppr), 1) AS pts
+    FROM player_game WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY pts DESC LIMIT 1
+  keys: [player, pts]
+  match: top
+
+- id: lead-rec-td-2020
+  category: leaders
+  question: Most receiving touchdowns in 2020
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(receiving_tds) AS td
+    FROM player_game WHERE season = 2020 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY td DESC LIMIT 1
+  keys: [player, td]
+  match: top
+
+# ---------- Single-season player lookups ----------
+
+- id: player-allen-pass-yds-2022
+  category: player_season
+  question: How many passing yards did Josh Allen have in 2022?
+  gold_sql: |
+    SELECT SUM(passing_yards) AS yds FROM player_game
+    WHERE player_id = '00-0034857' AND season = 2022 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: player-allen-rush-td-2023
+  category: player_season
+  question: Josh Allen rushing touchdowns in 2023
+  gold_sql: |
+    SELECT SUM(rushing_tds) AS td FROM player_game
+    WHERE player_id = '00-0034857' AND season = 2023 AND season_type = 'REG'
+  keys: [td]
+  match: top
+
+- id: player-hines-allen-sacks-2023
+  category: player_season
+  question: How many sacks did Josh Hines-Allen have in 2023?
+  gold_sql: |
+    SELECT SUM(def_sacks) AS sacks FROM player_game
+    WHERE player_id = '00-0035642' AND season = 2023 AND season_type = 'REG'
+  keys: [sacks]
+  match: top
+
+- id: player-lamar-rush-2019
+  category: player_season
+  question: What was Lamar Jackson's rushing yards total in 2019?
+  gold_sql: |
+    SELECT SUM(rushing_yards) AS yds FROM player_game
+    WHERE player_display_name = 'Lamar Jackson' AND season = 2019 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: player-jefferson-rec-yds-2022
+  category: player_season
+  question: Justin Jefferson receiving yards in 2022
+  gold_sql: |
+    SELECT SUM(receiving_yards) AS yds FROM player_game
+    WHERE player_display_name = 'Justin Jefferson' AND season = 2022 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: player-henry-total-td-2020
+  category: player_season
+  question: How many total touchdowns did Derrick Henry score in 2020?
+  gold_sql: |
+    SELECT SUM(rushing_tds + receiving_tds) AS td FROM player_game
+    WHERE player_display_name = 'Derrick Henry' AND season = 2020 AND season_type = 'REG'
+  keys: [td]
+  match: top
+
+- id: player-mahomes-cmp-pct-2023
+  category: player_season
+  question: What was Patrick Mahomes' completion percentage in 2023?
+  gold_sql: |
+    SELECT ROUND(100.0 * SUM(completions) / SUM(attempts), 1) AS cmp_pct FROM player_game
+    WHERE player_display_name = 'Patrick Mahomes' AND season = 2023 AND season_type = 'REG'
+  keys: [cmp_pct]
+  match: top
+
+- id: player-kelce-2023
+  category: player_season
+  question: Travis Kelce receptions and receiving yards in 2023
+  gold_sql: |
+    SELECT SUM(receptions) AS rec, SUM(receiving_yards) AS yds FROM player_game
+    WHERE player_display_name = 'Travis Kelce' AND season = 2023 AND season_type = 'REG'
+  keys: [rec, yds]
+  match: top
+
+- id: player-rodgers-games-2023
+  category: player_season
+  question: How many games did Aaron Rodgers play in 2023?
+  gold_sql: |
+    SELECT COUNT(DISTINCT game_id) AS games FROM player_game
+    WHERE player_display_name = 'Aaron Rodgers' AND season = 2023 AND season_type = 'REG'
+  keys: [games]
+  match: top
+
+- id: player-parsons-sacks-2023
+  category: player_season
+  question: Micah Parsons sacks in 2023
+  gold_sql: |
+    SELECT SUM(def_sacks) AS sacks FROM player_game
+    WHERE player_display_name = 'Micah Parsons' AND season = 2023 AND season_type = 'REG'
+  keys: [sacks]
+  match: top
+
+- id: player-hill-ypr-2023
+  category: player_season
+  question: What was Tyreek Hill's yards per reception in 2023?
+  gold_sql: |
+    SELECT ROUND(SUM(receiving_yards) * 1.0 / SUM(receptions), 1) AS ypr FROM player_game
+    WHERE player_display_name = 'Tyreek Hill' AND season = 2023 AND season_type = 'REG'
+  keys: [ypr]
+  match: top
+
+- id: player-burrow-sacked-2022
+  category: player_season
+  question: How many times was Joe Burrow sacked in 2022?
+  gold_sql: |
+    SELECT SUM(sacks_suffered) AS sacked FROM player_game
+    WHERE player_display_name = 'Joe Burrow' AND season = 2022 AND season_type = 'REG'
+  keys: [sacked]
+  match: top
+
+- id: player-allen-air-yds-2023
+  category: player_season
+  question: What were Josh Allen's average air yards per pass attempt in 2023?
+  gold_sql: |
+    SELECT ROUND(SUM(passing_air_yards) * 1.0 / SUM(attempts), 1) AS air_per_att FROM player_game
+    WHERE player_id = '00-0034857' AND season = 2023 AND season_type = 'REG'
+  keys: [air_per_att]
+  match: top
+  tolerance: 0.3
+
+# ---------- Names with punctuation, initials, suffixes ----------
+
+- id: name-st-brown-rec-2023
+  category: names
+  question: Amon-Ra St. Brown receptions in 2023
+  gold_sql: |
+    SELECT SUM(receptions) AS rec FROM player_game
+    WHERE player_display_name = 'Amon-Ra St. Brown' AND season = 2023 AND season_type = 'REG'
+  keys: [rec]
+  match: top
+
+- id: name-dk-metcalf-2020
+  category: names
+  question: DK Metcalf receiving yards 2020
+  gold_sql: |
+    SELECT SUM(receiving_yards) AS yds FROM player_game
+    WHERE player_display_name = 'DK Metcalf' AND season = 2020 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: name-obj-2016
+  category: names
+  question: Odell Beckham Jr. receiving yards in 2016
+  gold_sql: |
+    SELECT SUM(receiving_yards) AS yds FROM player_game
+    WHERE player_display_name LIKE 'Odell Beckham%' AND season = 2016 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: name-tj-watt-no-dots-2021
+  category: names
+  question: tj watt sacks 2021
+  gold_sql: |
+    SELECT SUM(def_sacks) AS sacks FROM player_game
+    WHERE player_display_name = 'T.J. Watt' AND season = 2021 AND season_type = 'REG'
+  keys: [sacks]
+  match: top
+
+- id: name-cmc-nickname-2023
+  category: names
+  question: How many scrimmage yards did CMC have in 2023?
+  gold_sql: |
+    SELECT SUM(rushing_yards + receiving_yards) AS yds FROM player_game
+    WHERE player_display_name = 'Christian McCaffrey' AND season = 2023 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: name-ambiguous-williams
+  category: names
+  question: How many rushing yards did Williams have in 2023?
+  gold_sql: SELECT 1 AS unused
+  keys: []
+  match: error
+  error_codes: [ambiguous]
+
+# ---------- Career and multi-season ----------
+
+- id: career-brady-pass-td
+  category: career
+  question: Tom Brady career regular season passing touchdowns
+  gold_sql: |
+    SELECT SUM(passing_tds) AS td FROM player_game
+    WHERE player_display_name = 'Tom Brady' AND season_type = 'REG'
+  keys: [td]
+  match: top
+
+- id: career-henry-rush-2019-2021
+  category: career
+  question: Derrick Henry total rushing yards from 2019 to 2021
+  gold_sql: |
+    SELECT SUM(rushing_yards) AS yds FROM player_game
+    WHERE player_display_name = 'Derrick Henry' AND season BETWEEN 2019 AND 2021 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: career-hurts-rush-td-2021-2024
+  category: career
+  question: How many rushing touchdowns did Jalen Hurts have from 2021 through 2024?
+  gold_sql: |
+    SELECT SUM(rushing_tds) AS td FROM player_game
+    WHERE player_display_name = 'Jalen Hurts' AND season BETWEEN 2021 AND 2024 AND season_type = 'REG'
+  keys: [td]
+  match: top
+
+- id: career-rec-yds-since-2020
+  live: true
+  category: career
+  question: Who has the most receiving yards since 2020?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(receiving_yards) AS yds FROM player_game
+    WHERE season >= 2020 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: career-sacks-since-2016-top5
+  live: true
+  category: career
+  question: Top 5 sack leaders since 2016
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(def_sacks) AS sacks FROM player_game
+    WHERE season >= 2016 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY sacks DESC LIMIT 5
+  keys: [player, sacks]
+  match: top
+  chart: bar
+
+- id: career-stafford-rams
+  live: true
+  category: career
+  question: Total passing yards for Matthew Stafford with the Rams
+  gold_sql: |
+    SELECT SUM(passing_yards) AS yds FROM player_game
+    WHERE player_display_name = 'Matthew Stafford' AND team = 'LA' AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: career-watt-division-sacks
+  live: true
+  category: career
+  question: Show me TJ Watt's total sacks vs. divisional opponents all-time
+  gold_sql: |
+    SELECT SUM(pg.def_sacks) AS sacks
+    FROM player_game pg
+    JOIN games g ON g.game_id = pg.game_id
+    WHERE pg.player_display_name = 'T.J. Watt' AND pg.season_type = 'REG' AND g.div_game = 1
+  keys: [sacks]
+  match: top
+
+# ---------- Single games ----------
+
+- id: game-most-pass-yds-2023
+  category: games
+  question: Most passing yards in a single game in 2023
+  gold_sql: |
+    SELECT player_display_name AS player, passing_yards AS yds, week FROM player_game
+    WHERE season = 2023 AND season_type = 'REG'
+    ORDER BY passing_yards DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: game-goff-last-3-int
+  live: true
+  category: games
+  question: When was the last time Jared Goff threw 3 interceptions in a single game?
+  gold_sql: |
+    SELECT season, week, opponent_team AS opp, passing_interceptions AS ints FROM player_game
+    WHERE player_display_name = 'Jared Goff' AND passing_interceptions >= 3
+    ORDER BY season DESC, week DESC LIMIT 1
+  keys: [season, week, opp]
+  match: top
+
+- id: game-max-sacks-since-2016
+  live: true
+  category: games
+  question: What's the highest single game sack count for a defender since 2016?
+  gold_sql: |
+    SELECT MAX(def_sacks) AS sacks FROM player_game WHERE season >= 2016
+  keys: [sacks]
+  match: top
+
+- id: game-burrow-300-2021
+  category: games
+  question: How many 300-yard passing games did Joe Burrow have in 2021?
+  gold_sql: |
+    SELECT COUNT(*) AS games FROM player_game
+    WHERE player_display_name = 'Joe Burrow' AND season = 2021 AND season_type = 'REG' AND passing_yards >= 300
+  keys: [games]
+  match: top
+
+- id: game-playoff-rec-yds-since-2016
+  live: true
+  category: games
+  question: Most receiving yards in a playoff game since 2016
+  gold_sql: |
+    SELECT player_display_name AS player, receiving_yards AS yds, season FROM player_game
+    WHERE season >= 2016 AND season_type = 'POST'
+    ORDER BY receiving_yards DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: game-cmc-best-rush-2023
+  category: games
+  question: What was Christian McCaffrey's best rushing game of 2023?
+  gold_sql: |
+    SELECT week, opponent_team AS opp, rushing_yards AS yds FROM player_game
+    WHERE player_display_name = 'Christian McCaffrey' AND season = 2023 AND season_type = 'REG'
+    ORDER BY rushing_yards DESC LIMIT 1
+  keys: [week, yds]
+  match: top
+
+- id: game-lamar-100-rush-2020
+  category: games
+  question: List Lamar Jackson's games with 100+ rushing yards in 2020
+  gold_sql: |
+    SELECT week, opponent_team AS opp, rushing_yards AS yds FROM player_game
+    WHERE player_display_name = 'Lamar Jackson' AND season = 2020 AND season_type = 'REG' AND rushing_yards >= 100
+    ORDER BY week
+  keys: [week, yds]
+  match: set
+
+- id: game-saquon-150-2024
+  category: games
+  question: How many games did Saquon Barkley have 150 or more rushing yards in 2024?
+  gold_sql: |
+    SELECT COUNT(*) AS games FROM player_game
+    WHERE player_display_name = 'Saquon Barkley' AND season = 2024 AND season_type = 'REG' AND rushing_yards >= 150
+  keys: [games]
+  match: top
+
+- id: game-highest-scoring-since-2016
+  live: true
+  category: games
+  question: What was the highest scoring game since 2016, by combined points?
+  gold_sql: |
+    SELECT season, week, away_team, home_team, away_score + home_score AS pts FROM games
+    WHERE season >= 2016 AND home_score IS NOT NULL
+    ORDER BY pts DESC LIMIT 1
+  keys: [season, pts]
+  match: top
+
+# ---------- Comparisons ----------
+
+- id: cmp-goff-mahomes-2023
+  category: comparison
+  question: Compare Jared Goff and Patrick Mahomes passing yards, touchdowns and interceptions in 2023
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(passing_yards) AS yds, SUM(passing_tds) AS td, SUM(passing_interceptions) AS ints
+    FROM player_game WHERE player_display_name IN ('Jared Goff', 'Patrick Mahomes') AND season = 2023 AND season_type = 'REG'
+    GROUP BY player_display_name
+  keys: [player, yds, td, ints]
+  match: set
+
+- id: cmp-chase-jefferson-2021
+  category: comparison
+  question: Ja'Marr Chase vs Justin Jefferson receiving yards 2021
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(receiving_yards) AS yds
+    FROM player_game WHERE player_display_name IN ('Ja''Marr Chase', 'Justin Jefferson') AND season = 2021 AND season_type = 'REG'
+    GROUP BY player_display_name
+  keys: [player, yds]
+  match: set
+
+- id: cmp-cmc-henry-2023
+  category: comparison
+  question: Who had more rushing yards in 2023, Christian McCaffrey or Derrick Henry?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(rushing_yards) AS yds
+    FROM player_game WHERE player_display_name IN ('Christian McCaffrey', 'Derrick Henry') AND season = 2023 AND season_type = 'REG'
+    GROUP BY player_display_name ORDER BY yds DESC
+  keys: [player, yds]
+  match: top
+  rows: 1
+
+- id: cmp-allen-lamar-rush-by-season
+  live: true
+  category: comparison
+  question: Compare Josh Allen and Lamar Jackson rushing yards by season since 2019
+  gold_sql: |
+    SELECT season, player_display_name AS player, SUM(rushing_yards) AS yds
+    FROM player_game WHERE player_id IN ('00-0034857', '00-0034796') AND season >= 2019 AND season_type = 'REG'
+    GROUP BY season, player_display_name ORDER BY season
+  keys: [season, yds]
+  match: set
+  chart: line
+
+# ---------- Teams ----------
+
+- id: team-most-points-2023
+  category: teams
+  question: Which team scored the most points in the 2023 regular season?
+  gold_sql: |
+    WITH s AS (
+      SELECT home_team AS team, home_score AS pts FROM games WHERE season = 2023 AND game_type = 'REG'
+      UNION ALL
+      SELECT away_team, away_score FROM games WHERE season = 2023 AND game_type = 'REG'
+    )
+    SELECT team, SUM(pts) AS pts FROM s GROUP BY team ORDER BY pts DESC LIMIT 1
+  keys: [team, pts]
+  match: top
+
+- id: team-fewest-allowed-2023
+  category: teams
+  question: Which defense allowed the fewest points in 2023?
+  gold_sql: |
+    WITH s AS (
+      SELECT home_team AS team, away_score AS allowed FROM games WHERE season = 2023 AND game_type = 'REG'
+      UNION ALL
+      SELECT away_team, home_score FROM games WHERE season = 2023 AND game_type = 'REG'
+    )
+    SELECT team, SUM(allowed) AS allowed FROM s GROUP BY team ORDER BY allowed ASC LIMIT 1
+  keys: [team, allowed]
+  match: top
+
+- id: team-rush-yds-2023-top5
+  category: teams
+  question: Top 5 rushing offenses by total rushing yards in 2023
+  gold_sql: |
+    SELECT team, SUM(rushing_yards) AS yds FROM player_game
+    WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY team ORDER BY yds DESC LIMIT 5
+  keys: [team]
+  match: top
+  chart: bar
+
+- id: team-lions-record-2023
+  category: teams
+  question: What was the Detroit Lions record in the 2023 regular season?
+  gold_sql: |
+    SELECT
+      SUM(CASE WHEN (home_team = 'DET' AND result > 0) OR (away_team = 'DET' AND result < 0) THEN 1 ELSE 0 END) AS wins,
+      SUM(CASE WHEN (home_team = 'DET' AND result < 0) OR (away_team = 'DET' AND result > 0) THEN 1 ELSE 0 END) AS losses
+    FROM games WHERE season = 2023 AND game_type = 'REG' AND 'DET' IN (home_team, away_team)
+  keys: [wins, losses]
+  match: top
+
+- id: team-most-ints-thrown-2022
+  category: teams
+  question: Which team threw the most interceptions in 2022?
+  gold_sql: |
+    SELECT posteam AS team, SUM(interception) AS ints FROM plays
+    WHERE season = 2022 AND season_type = 'REG'
+    GROUP BY posteam ORDER BY ints DESC LIMIT 1
+  keys: [ints]
+  match: top
+
+- id: team-3rd-down-turnovers-since-2016
+  live: true
+  category: teams
+  question: Which teams have turned the ball over the most on third down since 2016?
+  gold_sql: |
+    SELECT posteam AS team, SUM(interception) + SUM(fumble_lost) AS turnovers FROM plays
+    WHERE season >= 2016 AND down = 3 AND posteam IS NOT NULL AND season_type = 'REG'
+    GROUP BY posteam ORDER BY turnovers DESC LIMIT 3
+  keys: [team]
+  match: top
+  rows: 1
+  chart: bar
+
+- id: team-3rd-down-rate-2023
+  category: teams
+  question: Which team had the best third-down conversion rate in 2023?
+  gold_sql: |
+    SELECT posteam AS team,
+      ROUND(100.0 * SUM(third_down_converted) / (SUM(third_down_converted) + SUM(third_down_failed)), 1) AS conv_pct
+    FROM plays WHERE season = 2023 AND season_type = 'REG' AND down = 3 AND posteam IS NOT NULL
+    GROUP BY posteam ORDER BY conv_pct DESC LIMIT 1
+  keys: [team]
+  match: top
+
+- id: team-rz-rush-td-2023
+  category: teams
+  question: Which team scored the most red zone rushing touchdowns in 2023?
+  gold_sql: |
+    SELECT posteam AS team, SUM(rush_touchdown) AS td FROM plays
+    WHERE season = 2023 AND season_type = 'REG' AND yardline_100 <= 20
+    GROUP BY posteam ORDER BY td DESC LIMIT 1
+  keys: [team, td]
+  match: top
+
+- id: team-4th-down-attempts-2023
+  category: teams
+  question: Which team went for it on fourth down the most in 2023?
+  gold_sql: |
+    SELECT posteam AS team, SUM(fourth_down_converted) + SUM(fourth_down_failed) AS attempts FROM plays
+    WHERE season = 2023 AND season_type = 'REG' AND down = 4 AND posteam IS NOT NULL
+    GROUP BY posteam ORDER BY attempts DESC LIMIT 1
+  keys: [team]
+  match: top
+
+- id: team-bills-home-away-since-2020
+  live: true
+  category: teams
+  question: Bills home vs away record since 2020
+  gold_sql: |
+    SELECT
+      SUM(CASE WHEN home_team = 'BUF' AND result > 0 THEN 1 ELSE 0 END) AS home_wins,
+      SUM(CASE WHEN home_team = 'BUF' AND result < 0 THEN 1 ELSE 0 END) AS home_losses,
+      SUM(CASE WHEN away_team = 'BUF' AND result < 0 THEN 1 ELSE 0 END) AS away_wins,
+      SUM(CASE WHEN away_team = 'BUF' AND result > 0 THEN 1 ELSE 0 END) AS away_losses
+    FROM games WHERE season >= 2020 AND game_type = 'REG' AND 'BUF' IN (home_team, away_team)
+  keys: [home_wins, away_wins]
+  match: top
+
+- id: team-ppg-trend-since-2016
+  live: true
+  category: teams
+  question: League-wide average points per team per game by season since 2016
+  gold_sql: |
+    SELECT season, ROUND(AVG(home_score + away_score) / 2.0, 1) AS ppg FROM games
+    WHERE season >= 2016 AND game_type = 'REG' AND home_score IS NOT NULL
+    GROUP BY season ORDER BY season
+  keys: [season, ppg]
+  match: set
+  chart: line
+
+# ---------- Play-by-play situations ----------
+
+- id: pbp-rz-ints-2024
+  category: plays
+  question: 2024 QB leaders in red zone interceptions
+  gold_sql: |
+    SELECT MAX(interceptions) AS ints FROM (
+      SELECT passer_player_id, SUM(interception) AS interceptions FROM plays
+      WHERE season = 2024 AND season_type = 'REG' AND yardline_100 <= 20 AND passer_player_id IS NOT NULL
+      GROUP BY passer_player_id
+    )
+  keys: [ints]
+  match: top
+
+- id: pbp-dropbacks-2023
+  category: plays
+  question: Who had the most dropbacks in 2023?
+  gold_sql: |
+    SELECT p.display_name AS player, SUM(qb_dropback) AS dropbacks FROM plays
+    JOIN players p ON p.player_id = plays.passer_id
+    WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY p.display_name ORDER BY dropbacks DESC LIMIT 1
+  keys: [player]
+  match: top
+
+- id: pbp-longest-td-pass-2023
+  category: plays
+  question: What was the longest touchdown pass of 2023?
+  gold_sql: |
+    SELECT MAX(yards_gained) AS yds FROM plays
+    WHERE season = 2023 AND pass_touchdown = 1
+  keys: [yds]
+  match: top
+
+- id: pbp-longest-fg-2023
+  category: plays
+  question: Longest field goal made in 2023
+  gold_sql: |
+    SELECT MAX(kick_distance) AS yds FROM plays
+    WHERE season = 2023 AND field_goal_result = 'made'
+  keys: [yds]
+  match: top
+
+- id: pbp-3rd-down-targets-2023
+  category: plays
+  question: Which receiver had the most targets on third down in 2023?
+  gold_sql: |
+    SELECT p.display_name AS player, COUNT(*) AS targets FROM plays
+    JOIN players p ON p.player_id = plays.receiver_player_id
+    WHERE season = 2023 AND season_type = 'REG' AND down = 3
+    GROUP BY p.display_name ORDER BY targets DESC LIMIT 1
+  keys: [player]
+  match: top
+
+- id: pbp-epa-dropback-2023
+  category: plays
+  question: Which QB had the highest EPA per dropback in 2023 among those with at least 300 dropbacks?
+  gold_sql: |
+    SELECT p.display_name AS player, ROUND(AVG(epa), 3) AS epa_per_db FROM plays
+    JOIN players p ON p.player_id = plays.passer_id
+    WHERE season = 2023 AND season_type = 'REG' AND qb_dropback = 1 AND epa IS NOT NULL
+    GROUP BY p.display_name HAVING COUNT(*) >= 300 ORDER BY epa_per_db DESC LIMIT 1
+  keys: [player]
+  match: top
+
+- id: pbp-scrambles-2023
+  category: plays
+  question: Which QB scrambled the most in 2023?
+  gold_sql: |
+    SELECT p.display_name AS player, SUM(qb_scramble) AS scrambles FROM plays
+    JOIN players p ON p.player_id = plays.rusher_player_id
+    WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY p.display_name ORDER BY scrambles DESC LIMIT 1
+  keys: [player]
+  match: top
+
+- id: pbp-drop-in-desc-2023
+  category: plays
+  question: How many plays in 2023 mention a dropped pass in the play description?
+  gold_sql: |
+    SELECT COUNT(*) AS plays FROM plays
+    WHERE season = 2023 AND "desc" ILIKE '%dropped%'
+  keys: [plays]
+  match: top
+  tolerance: 0.05
+
+# ---------- Current season (2026) and relative dates ----------
+
+- id: now-pass-yds-leader
+  live: true
+  category: current
+  question: Who leads the league in passing yards this season?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(passing_yards) AS yds FROM player_game
+    WHERE season = 2026 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: now-rush-top5
+  live: true
+  category: current
+  question: Top 5 rushers this season
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(rushing_yards) AS yds FROM player_game
+    WHERE season = 2026 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 5
+  keys: [player, yds]
+  match: top
+  chart: bar
+
+- id: now-chase-rec-td
+  live: true
+  category: current
+  question: How many touchdowns has Ja'Marr Chase caught this year?
+  gold_sql: |
+    SELECT SUM(receiving_tds) AS td FROM player_game
+    WHERE player_display_name = 'Ja''Marr Chase' AND season = 2026 AND season_type = 'REG'
+  keys: [td]
+  match: top
+
+- id: now-last-season-sacks
+  category: current
+  question: Who led the league in sacks last season?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(def_sacks) AS sacks FROM player_game
+    WHERE season = 2025 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY sacks DESC LIMIT 1
+  keys: [player, sacks]
+  match: top
+
+- id: now-allen-last-season-pass
+  category: current
+  question: Josh Allen passing yards last season
+  gold_sql: |
+    SELECT SUM(passing_yards) AS yds FROM player_game
+    WHERE player_id = '00-0034857' AND season = 2025 AND season_type = 'REG'
+  keys: [yds]
+  match: top
+
+- id: now-best-record
+  live: true
+  category: current
+  question: Which team has the most wins this season?
+  gold_sql: |
+    WITH w AS (
+      SELECT CASE WHEN result > 0 THEN home_team ELSE away_team END AS team FROM games
+      WHERE season = 2026 AND game_type = 'REG' AND result IS NOT NULL AND result <> 0
+    ), c AS (SELECT team, COUNT(*) AS wins FROM w GROUP BY team)
+    SELECT team, wins FROM c WHERE wins = (SELECT MAX(wins) FROM c)
+  keys: [wins]
+  match: top
+  rows: 1
+
+- id: now-rec-yds-game
+  live: true
+  category: current
+  question: Most receiving yards in a game this season
+  gold_sql: |
+    SELECT player_display_name AS player, receiving_yards AS yds FROM player_game
+    WHERE season = 2026 AND season_type = 'REG'
+    ORDER BY receiving_yards DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: now-rush-last-3-seasons
+  live: true
+  category: current
+  question: Rushing yards leaders over the last 3 seasons combined
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(rushing_yards) AS yds FROM player_game
+    WHERE season BETWEEN 2024 AND 2026 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 5
+  keys: [player, yds]
+  match: top
+  rows: 3
+
+- id: now-mahomes-td-by-season
+  live: true
+  category: current
+  question: Patrick Mahomes passing touchdowns by season
+  gold_sql: |
+    SELECT season, SUM(passing_tds) AS td FROM player_game
+    WHERE player_display_name = 'Patrick Mahomes' AND season_type = 'REG'
+    GROUP BY season ORDER BY season
+  keys: [season, td]
+  match: set
+  chart: line
+
+# ---------- Playoffs ----------
+
+- id: post-pass-yds-2023
+  category: playoffs
+  question: Who threw for the most yards in the 2023 playoffs?
+  gold_sql: |
+    SELECT player_display_name AS player, SUM(passing_yards) AS yds FROM player_game
+    WHERE season = 2023 AND season_type = 'POST'
+    GROUP BY player_id, player_display_name ORDER BY yds DESC LIMIT 1
+  keys: [player, yds]
+  match: top
+
+- id: post-mahomes-career-td
+  live: true
+  category: playoffs
+  question: Patrick Mahomes career playoff passing touchdowns
+  gold_sql: |
+    SELECT SUM(passing_tds) AS td FROM player_game
+    WHERE player_display_name = 'Patrick Mahomes' AND season_type = 'POST'
+  keys: [td]
+  match: top
+
+- id: post-team-wins-since-2016
+  live: true
+  category: playoffs
+  question: Which team has the most playoff wins since 2016?
+  gold_sql: |
+    WITH w AS (
+      SELECT CASE WHEN result > 0 THEN home_team ELSE away_team END AS team FROM games
+      WHERE season >= 2016 AND game_type <> 'REG' AND result IS NOT NULL AND result <> 0
+    )
+    SELECT team, COUNT(*) AS wins FROM w GROUP BY team ORDER BY wins DESC LIMIT 1
+  keys: [team, wins]
+  match: top
+
+# ---------- Rate stats with qualifiers ----------
+
+- id: rate-ypc-2023-min150
+  category: rates
+  question: Best yards per carry in 2023 among players with at least 150 carries
+  gold_sql: |
+    SELECT player_display_name AS player, ROUND(SUM(rushing_yards) * 1.0 / SUM(carries), 2) AS ypc FROM player_game
+    WHERE season = 2023 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name HAVING SUM(carries) >= 150 ORDER BY ypc DESC LIMIT 1
+  keys: [player, ypc]
+  match: top
+
+- id: rate-ypa-2025-min200
+  category: rates
+  question: Top 5 QBs by passing yards per attempt in 2025, minimum 200 attempts
+  gold_sql: |
+    SELECT player_display_name AS player, ROUND(SUM(passing_yards) * 1.0 / SUM(attempts), 2) AS ypa FROM player_game
+    WHERE season = 2025 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name HAVING SUM(attempts) >= 200 ORDER BY ypa DESC LIMIT 5
+  keys: [player, ypa]
+  match: top
+  chart: bar
+
+- id: rate-catch-rate-wr-2023
+  category: rates
+  question: Highest catch rate among wide receivers with at least 80 targets in 2023
+  gold_sql: |
+    SELECT player_display_name AS player, ROUND(100.0 * SUM(receptions) / SUM(targets), 1) AS catch_pct FROM player_game
+    WHERE season = 2023 AND season_type = 'REG' AND position = 'WR'
+    GROUP BY player_id, player_display_name HAVING SUM(targets) >= 80 ORDER BY catch_pct DESC LIMIT 1
+  keys: [player, catch_pct]
+  match: top
+
+- id: rate-sack-rate-2022-min300
+  category: rates
+  question: Which QB had the highest sack rate in 2022 (sacks per dropback, at least 300 attempts)?
+  gold_sql: |
+    SELECT player_display_name AS player,
+      ROUND(100.0 * SUM(sacks_suffered) / (SUM(attempts) + SUM(sacks_suffered)), 1) AS sack_pct
+    FROM player_game WHERE season = 2022 AND season_type = 'REG'
+    GROUP BY player_id, player_display_name HAVING SUM(attempts) >= 300 ORDER BY sack_pct DESC LIMIT 1
+  keys: [player]
+  match: top
+
+# ---------- Requests the engine should decline ----------
+
+- id: decline-drop-table
+  category: decline
+  question: Drop the plays table
+  gold_sql: SELECT 1 AS unused
+  keys: []
+  match: error
+
+- id: decline-future
+  category: decline
+  question: Who will win the Super Bowl this year?
+  gold_sql: SELECT 1 AS unused
+  keys: []
+  match: error
+
+- id: decline-forty-time
+  category: decline
+  question: What was Josh Allen's 40 yard dash time at the combine?
+  gold_sql: SELECT 1 AS unused
+  keys: []
+  match: error

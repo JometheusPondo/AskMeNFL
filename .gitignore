@@ -29,8 +29,6 @@ nfl-query-frontend/node_modules/
 nfl-query-frontend/build/
 
 # Tests
-tests/
-test_*.py
 debug_*.py
 *.bak
 *.backup
@@ -53,3 +51,6 @@ test_users.db
 *.db
 nfl_complete_database.db
 nfl_users.db
+
+# Eval reports
+eval/reports/
